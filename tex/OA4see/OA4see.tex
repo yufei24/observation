@@ -1,0 +1,599 @@
+\documentclass[t]{beamer} % 't' option vertically aligns content to the top
+\usepackage[T1]{fontenc}
+\usepackage{lmodern} % Use modern Latin fonts
+\usepackage{amsmath, amssymb} % amsthm is not needed as beamer provides theorem environments
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{booktabs}
+
+% Theme
+\usetheme{Madrid}
+\usecolortheme{default}
+
+\AtBeginSection[]
+{
+	\begin{frame}{Outline}
+		\transfade%淡入淡出效果
+		\tableofcontents[sectionstyle=show/shaded,subsectionstyle=show/shaded/hide]
+		\addtocounter{framenumber}{-1}  %目录页不计算页码
+	\end{frame}
+}
+
+% Title Information
+\title[Satellite Observation]{Satellite Observation and Orbit Determination}
+\subtitle{Nonlinear Integer Programming}
+\author{Li Yufei}
+
+
+
+\institute[BUPT]{
+	Beijing University of Posts and Telecommunications}
+%\date{\today}
+
+%\date[October 13, 2023]{Collaborated with Prof. Wenbao Ai \\ October 13, 2023}
+\date[Aug. 11, 2025]{Collaborated work with Chen Liang \\ August 11, 2025}
+
+% Custom commands
+\newcommand{\tr}{\text{tr}}
+\newcommand{\red}{\textcolor{red}}
+\newcommand{\gray}{\textcolor{gray}}
+
+\begin{document}
+	
+	\thispagestyle{empty}	%使封面没有导航条
+	\maketitle
+	
+	%------------------目录页
+	\begin{frame}           %生成目录页，目录太长时加选项[shrink]
+		%	\setcounter{page}{0}	%setcounter似乎对beamer无效
+		\addtocounter{framenumber}{-2}%---------位置放在beginframe之后，不然无效
+		\frametitle{Outline}
+		\thispagestyle{empty}
+		\tableofcontents        % 也可以插入选项 [pausesections]
+		%----------------------列目录时，隐藏所有的小节
+		%\tableofcontents[hideallsubsections]
+	\end{frame}
+
+
+	%------------------------------------------------
+	\section{Physical Background and Nonlinearity}
+	
+	\begin{frame}{Physical Background}
+		\begin{definition}
+			The satellite observation problem involves determining optimal orbit parameters based on ground-based and space-based observations, considering measurement uncertainties and nonlinear dynamics.
+		\end{definition}
+		
+		\textbf{Key Components:}
+		\begin{itemize}
+			\item \textbf{State vector}: $\mathbf{X}(t) = (x, y, z, \dot{x}, \dot{y}, \dot{z})^T$
+			\item \textbf{Position vector}: $\mathbf{r} = (x, y, z)^T$
+			\item \textbf{Velocity vector}: $\dot{\mathbf{r}} = (\dot{x}, \dot{y}, \dot{z})^T$
+			\item \textbf{Observation vector}: $\mathbf{y}(t) = (\alpha, \delta)$
+			\item \textbf{Motion equation}: $\dot{\mathbf{X}} = \mathbf{F}(\mathbf{X}, t)$
+			\item \textbf{Observation equation}: $\mathbf{y}(t) = \mathbf{g}(t, \mathbf{r}(t), \dot{\mathbf{r}}(t))$
+		\end{itemize}
+	\end{frame}
+	
+	%------------------------------------------------
+	\begin{frame}{Physical Background: Equation of Motion}
+		In the Earth-Moon system, the equation of motion is:
+		\[
+		\ddot{\mathbf{r}} = -\frac{\mu_e}{r^3}\mathbf{r} - \mu_m\left(\frac{\mathbf{r} - \mathbf{r}_m}{|\mathbf{r} - \mathbf{r}_m|^3} - \frac{\mathbf{r}_m}{r_m^3}\right)
+		\]
+		where:
+		\begin{itemize}
+			\item $\mathbf r_m$ is the position vector of the Moon.
+			\item $\mu_e\approx 3.986\times 10^5 \text{ km}^3/\text{s}^2$ is the geocentric gravitational constant.
+			\item $\mu_m\approx 4.90\times 10^3 \text{ km}^3/\text{s}^2$ is the selenocentric gravitational constant.
+		\end{itemize}
+		\vspace{1em}
+		For any given initial state $(t_0,\mathbf{r}_0,\dot{\mathbf{r}}_0)$, the state at an arbitrary time $t$, denoted as $(t,\mathbf r,\dot{\mathbf r})$, is determined by the equation of motion. And we aim to determine the initial state according to series observation data.
+	\end{frame}
+	
+	%------------------------------------------------
+	\begin{frame}{Nonlinear Regression Problem}
+		The orbit determination process is formulated as a nonlinear regression problem:
+		\begin{align*}
+			\hat{\mathbf{X}}_0 &= \min_{\mathbf{X}_0}\Delta\mathbf{Y}^T\mathbf{W}\Delta\mathbf{Y} \\
+			&= \min_{\mathbf{X}_0}\sum_{i=1}^N (\mathbf{h}_i - \mathbf{y}_i)^T W_i (\mathbf{h}_i - \mathbf{y}_i) \\
+			&= \min_{\mathbf{X}_0} \sum_{i=1}^N [\mathbf{y}_i - \mathbf{h}_i(\mathbf{X}_0)]^T \mathbf{W}_i [\mathbf{y}_i - \mathbf{h}_i(\mathbf{X}_0)]
+		\end{align*}
+		Where:
+		\begin{itemize}
+			\item $\mathbf{X}_0 \in \mathbb{R}^{6 \times 1}$: \red{Initial state to be estimated}
+			\item $\mathbf{h}_i$: Theoretical observation based on $\mathbf{X}_0$ (highly nonlinear)
+			\item $\mathbf{y}_i \in \mathbb{R}^{2 \times 1}$: Actual observation (azimuth, elevation)
+			\item $\mathbf{W}_i = \sigma^{-2}I$: Weight matrix (measurement precision)
+		\end{itemize}
+	\end{frame}
+	
+	%------------------------------------------------
+	\begin{frame}{Linearized Least Squares Problem}
+		Due to high nonlinearity, an iterative solution is required. At iteration $k$, we use a \red{Taylor expansion} around the \red{current estimate $\mathbf{X}_0^{(k)}$}:
+		\[
+		\mathbf{h}_i(\mathbf{X}_0) \approx \mathbf{h}_i(\mathbf{X}_0^{(k)}) + \mathbf{H}_i \cdot (\mathbf{X}_0 - \mathbf{X}_0^{(k)})
+		\]
+		
+		This leads to the linearized problem:
+		\[
+		\min_{\Delta\mathbf{X}_0} \sum_{i=1}^N [\Delta\mathbf{y}_i - \mathbf{H}_i \Delta\mathbf{X}_0]^T \mathbf{W}_i [\Delta\mathbf{y}_i - \mathbf{H}_i \Delta\mathbf{X}_0]
+		\]
+		which is equivalent to:
+		\[
+		\min_{\Delta\mathbf{X}_0} ||\Delta\mathbf{y} - \mathbf{H}\Delta\mathbf{X}_0||_{\mathbf{W}}^2
+		\]
+		where:
+		\begin{itemize}
+			\item $\Delta\mathbf{X}_0 = \mathbf{X}_0 - \mathbf{X}_0^{(k)}$
+			\item $\Delta\mathbf{y}_i = \mathbf{y}_i - \mathbf{h}_i(\mathbf{X}_0^{(k)})$
+			\item $\mathbf{H}_i = \frac{\partial \mathbf{h}_i}{\partial \mathbf{X}_0}|_{\mathbf{X}_0^{(k)}}$: Observation matrix (Jacobian)
+		\end{itemize}
+	\end{frame}
+	
+	%------------------------------------------------
+	\section{Covariance Matrix and Model Construction}
+	
+	\begin{frame}{Covariance Matrix Derivation}
+		\begin{definition}
+			Under the linear approximation with Gaussian measurement noise, the covariance matrix of the state estimate $\hat{\mathbf{X}}_0$ is:
+		$$
+		\hat{\Sigma}_0 = (\mathbf{H}^T\mathbf{W}\mathbf{H})^{-1}
+		$$
+		\end{definition}
+		\gray{
+		\tiny{
+		\textbf{Derivation Sketch:}
+		For a linear system $Y = Hx + \epsilon$, 
+		\begin{equation*}
+			\min_{x} \left(Y-Hx\right)^TW\left(Y-Hx\right)
+		\end{equation*}
+		the weighted least squares solution is: $
+			\hat{x} = (H^TWH)^{-1}H^TWY = x + (H^TWH)^{-1}H^TW\epsilon$. The covariance matrix of $\hat{x}$ is:
+		\begin{align*}
+			\text{Cov}(\hat{x}) &= \mathbb{E}\left[ (\hat{x} - x)(\hat{x} - x)^T \right] \\
+			&= (H^TWH)^{-1}H^TW \mathbb{E}[\epsilon\epsilon^T] WH(H^TWH)^{-1} \\
+			&= (H^TWH)^{-1}H^TW (W^{-1}) WH(H^TWH)^{-1} \\
+			&= (H^TWH)^{-1}
+		\end{align*}
+		\vspace*{-0.5cm}
+		\begin{alertblock}{Key Insight}
+			To improve orbit determination accuracy, we must minimize the \red{uncertainty}, which can be achieved by minimizing a scalar function of this covariance matrix, such as its \red{trace}.
+		\end{alertblock}
+	}
+	}
+	\end{frame}
+	
+	%------------------------------------------------
+	\begin{frame}{Nonlinear Integer Programming Model}
+		The observation scheduling problem is formulated as an NLIP to minimize the trace of the covariance matrix:
+		
+		
+		
+	\begin{minipage}[t]{0.45\textwidth}
+		\small{
+		\begin{align*}
+			\min~&\sum_{j\in J}\tr\left(\left(\sum_{t\in T}\sum_{s\in S} z_{t,s}^jh_{t,s}^j(h_{t,s}^j)^T\right)^{-1}\right) \\
+			\text{s.t.}~& \sum_{s\in S}  z_{t,s}^j \leq 1, \quad \forall t \in T, \forall j \in J  \\
+			& \sum_{j\in J} z_{t,s}^j \leq 1, \quad \forall t \in T, \forall s \in S   \\
+			& \sum_{s\in S}\sum_{t\in T} z_{t,s}^j \geq \alpha_j, \quad \forall j \in J  \\
+			& \sum_{s\in S}\sum_{j\in J}\sum_{t\in T} z_{t,s}^j \leq \alpha   \\
+			& z_{t,s}^{j} \in \{0, 1\}, \quad \forall t \in T, j \in J, s\in S
+		\end{align*}
+		}
+	\end{minipage}
+		\hfill % 增加公式之间的水平间距
+	\begin{minipage}[t]{0.45\textwidth}
+		\begin{itemize}
+			\item $z_{t,s}^j$: Binary variable, 1 if target $j$ is observed at time $t$ by station $s$.
+			\item $h_{t,s}^j$: Information matrix contribution from a single observation.
+			\item $\alpha_j$: Minimum number of observations for target $j$.
+			\item $\alpha$: Total maximum number of observations.
+		\end{itemize}
+	\end{minipage}
+	\end{frame}
+	
+	%------------------------------------------------
+	\section{Outer Approximation Method}
+	
+	\begin{frame}{Convexity of the Objective Function}
+		\begin{lemma}
+			If $X$ is a symmetric positive definite matrix ($X \in S_{++}$), then the function $\phi(X) = \tr(X^{-1})$ is convex.
+		\end{lemma}
+		Proof.\\
+		Suppose $X = Z + tV$, where $Z \in S_{++}^n$, $V \in S^n$ (symmetric), and $Z + tV \in S_{++}^n$.  
+		To show that $g(t) = \text{tr}\big((Z + tV)^{-1}\big)$ is convex, it suffices to analyze its second derivative.  
+
+		Since $Z \succ 0$, we have $Z = Z^{\frac{1}{2}} Z^{\frac{1}{2}}$. Thus,  
+		$$
+		g(t) = \text{tr}\Big(\big(Z^{\frac{1}{2}}(I + tZ^{-\frac{1}{2}}VZ^{-\frac{1}{2}})Z^{\frac{1}{2}}\big)^{-1}\Big) = \text{tr}\Big(Z^{-\frac{1}{2}}\big(I + tZ^{-\frac{1}{2}}VZ^{-\frac{1}{2}}\big)^{-1}Z^{-\frac{1}{2}}\Big).
+		$$  
+
+		The matrix $Z^{-\frac{1}{2}}VZ^{-\frac{1}{2}}$ is symmetric and thus orthogonally diagonalizable. Let $Q^T\Lambda Q$ be its eigen decomposition, where $Q$ is orthogonal and $\Lambda$ is diagonal. Substituting gives:  
+		$$
+		g(t) = \text{tr}\Big(Z^{-\frac{1}{2}}\big(I + tQ^T\Lambda Q\big)^{-1}Z^{-\frac{1}{2}}\Big) = \text{tr}\Big(Z^{-\frac{1}{2}}\big(Q^T(I + t\Lambda)Q\big)^{-1}Z^{-\frac{1}{2}}\Big).
+		$$  
+	\end{frame}
+
+	\begin{frame}
+Further simplification:  
+$$
+g(t) = \text{tr}\Big(Z^{-\frac{1}{2}} Q^T(I + t\Lambda)^{-1} Q Z^{-\frac{1}{2}}\Big) = \text{tr}\Big(\big(QZ^{-\frac{1}{2}}\big)^T (I + t\Lambda)^{-1} \big(QZ^{-\frac{1}{2}}\big)\Big).
+$$  
+
+Define $A = QZ^{-\frac{1}{2}}$. Then,  
+$$
+g(t) = \text{tr}\big(AA^T (I + t\Lambda)^{-1}\big) = \sum_{i=1}^n \left( \left( \sum_{k=1}^n a_{ik}^2 \right) \cdot \frac{1}{1 + t \lambda_i} \right),
+$$  
+where $a_{ij}$ are elements of $A$, and $\lambda_i$ are eigenvalues of $\Lambda$.  The second derivative is:  
+$$
+\frac{\partial^2 g(t)}{\partial t^2} = \sum_{i=1}^n \left( \left( \sum_{k=1}^n a_{ik}^2 \right) \cdot \frac{2\lambda_i^2}{(1 + t\lambda_i)^3} \right).
+$$  
+Since $X \succ 0$, we have $1 + t\lambda_i > 0$ for all $i$. Additionally, $\sum_{k=1}^n a_{ik}^2 \geq 0$ and $\lambda_i^2 \geq 0$. Thus,  
+$$
+\frac{\partial^2 g(t)}{\partial t^2} \geq 0,
+$$  
+proving that $g(t)$ is convex.
+	\end{frame}
+	
+	%------------------------------------------------
+	\begin{frame}{Outer Approximation}
+		The problem can be reformulated by introducing a new variable $\eta$:
+		\begin{block}{Original Problem}
+			\begin{align*}
+				\min_{z} \quad & f(z) \\
+				\text{s.t.} \quad & z \in \mathbb{Z} \subseteq \{0,1\}^n
+			\end{align*}
+		\end{block}
+		\begin{block}{Reformulation}
+			\begin{align*}
+				\min_{\eta,z} \quad & \eta \\
+				\text{s.t.} \quad & \eta \geq f(z)  \\
+				& z \in \mathbb{Z} \subseteq \{0,1\}^n
+			\end{align*}
+		\end{block}
+		OA works by replacing the nonlinear constraint $\eta \ge f(z)$ with a set of linear Taylor approximations (cutting planes) generated at previous integer solutions $z^{(k)}$.
+		\begin{block}{Master Problem (ILP)}
+			\begin{align*}
+				\min_{\eta,z} \quad & \eta \\
+				\text{s.t.} \quad & \eta \geq f(z^{(k)}) + \nabla f(z^{(k)})^T(z - z^{(k)}), \quad \forall z^{(k)} \in \mathcal{Z}^k \\
+				& z \in \mathbb{Z} \subseteq \{0,1\}^n
+			\end{align*}
+		\end{block}
+	\end{frame}
+
+	\begin{frame}{Outer Approximation}
+		\begin{align}
+			\text{NLIP:} \quad &\min_{\eta,z \in \mathbb{Z}}~ \sum_{j\in J}\eta_j ~\text{:}~ \eta_j \geq f_j(z),\quad j\in J\\ 
+			\text{LIP:}\quad  &\min_{\eta,z} \quad \sum_{j\in J}\eta_j ~\text{:} ~ \red{\eta_j \geq f_j(z_j^{(k)}) + (\nabla f_j^{(k)})^T(z_j - z_j^{(k)})}, \quad \forall z_j^{(k)}
+			\end{align}
+		where			
+		\tiny{
+			\begin{align*}
+			f(z) &= \sum_{j\in J} f_j(z^j) = \sum_{j\in J} \text{tr}\left(\left(\sum_{t \in T}\sum_{s\in S} z_{t,s}^jh_{t,s}^j(h_{t,s}^j)^T\right)^{-1}\right) \\
+			\frac{\partial f(z)}{\partial z_{t,s}^j} &= \frac{\partial \text{tr}\left(\left(\sum_{t \in T}\sum_{s\in S} z_{t,s}^jh_{t,s}^j(h_{t,s}^j)^T\right)^{-1}\right)}{\partial z_{t,s}^j} =  \text{tr}\left(\frac{\partial }{\partial z_{t,s}^j}\left(\sum_{t \in T}\sum_{s\in S} z_{t,s}^jh_{t,s}^j(h_{t,s}^j)^T\right)^{-1}\right)\\
+			&= -\text{tr}\left(\left(\sum_{t \in T}\sum_{s\in S} z_{t,s}^jh_{t,s}^j(h_{t,s}^j)^T\right)^{-1} h_{t,s}^j(h_{t,s}^j)^T \left(\sum_{t \in T}\sum_{s\in S} z_{t,s}^jh_{t,s}^j(h_{t,s}^j)^T\right)^{-1}\right) 
+			\end{align*}
+		}
+
+	\end{frame}
+	
+	%------------------------------------------------
+	\section{Submodular Cut Method}
+	
+	\begin{frame}{Submodular Function}
+		\begin{definition}
+			Let $N := \{1, \ldots, n\}$ be a finite ground set. A set function $h : 2^N \to \mathbb{R}$ is \textbf{submodular} if for all subsets $S, T \subseteq N$:
+			\[
+			h(S) + h(T) \geq h(S \cap T) + h(S \cup T)
+			\]
+		\end{definition}
+		% This is equivalent to the property of diminishing marginal returns: for any $S \subset T \subset N$ and $i \in N \setminus T$, we have:
+		% \[
+		% \underbrace{h(S \cup \{i\}) - h(S)}_{\text{gain of adding } i \text{ to } S} \ge \underbrace{h(T \cup \{i\}) - h(T)}_{\text{gain of adding } i \text{ to } T}
+		% \]
+
+		Given a set ${N}$, a submodular function $h$,  $\forall S\subset {N}$, the marginal return of adding $i$ to $S$:
+		$$
+		\rho_i(S) = h(S \cup i) - h(S)
+		$$
+
+		Properties of Submodular Functions:
+		\begin{itemize}
+			\item $\rho_i(S) \geq \rho_i(T)$,$\forall S \subset T \subset \mathcal{N}$,$i \in \mathcal{N} \setminus T$
+			\item $\rho_i(S) \geq \rho_i(S \cup k)$,$\forall S \subset \mathcal{N}$,$i \in \mathcal{N} \setminus (S \cup k)$
+			\item $h(T) \leq h(S) - \sum_{i \in S \setminus T} \rho_i(\mathcal{N} \setminus i) + \sum_{i \in T \setminus S} \rho_i(S)$,$\forall S, T \subset \mathcal{N}$
+			\item $h(T) \leq h(S) - \sum_{i \in S \setminus T} \rho_i(S \setminus i) + \sum_{i \in T \setminus S} \rho_i(\emptyset)$,$\forall S, T \subset \mathcal{N}$
+		\end{itemize}
+	
+	\end{frame}
+	
+	%------------------------------------------------
+	\begin{frame}{Submodular Function}
+		\begin{align*}
+			&\min_{z \in \mathbb{Z}}~ \sum_{j\in J}f_j(z_j)=\sum_{j\in J}\text{tr}\left(\left(\sum_{t\in T}\sum_{s\in S} z_{t,s}^jh_{t,s}^j(h_{t,s}^j)^T\right)^{-1}\right)
+		\end{align*}
+
+		\begin{lemma}
+			The set function $H(\mathcal{S}) = -\tr\left(\left(\sum_{i \in \mathcal{S}} H_i\right)^{-1}\right)$, where $H_i \in S_{++}^n$, is submodular.
+		\end{lemma}
+		Proof. \\
+\tiny{
+	
+	To proof $H(\mathcal{S})$ is submodula, it is equivalent to proof:
+
+$$
+\rho_i(S) \geq \rho_i(T), \forall S \subset T \subset \mathcal{N}, i \in \mathcal{N} \setminus T  \quad (\text{where} ~\rho_i(S) = H(S \cup i) - H(S))
+$$
+
+That is,
+$$
+H(S \cup i) - H(S) \geq H(T \cup i) - H(T) \Leftrightarrow H(S \cup i)-H(T \cup i) \geq H(S) - H(T) 
+$$
+Define
+$$
+g(t) = -\text{tr}\left(\left(\sum_{(s,t) \in \mathcal{S}} h_{s,t}h_{s,t}^T + t 
+\cdot h_ih_i^T\right)^{-1}\right) + \text{tr}\left(\left(\sum_{(s,t) \in \mathcal{T}} h_{s,t}h_{s,t}^T + t 
+\cdot h_ih_i^T\right)^{-1}\right), ~ g(1) = left, ~ g(0) = right 
+$$
+}
+	\end{frame}
+	\begin{frame}
+		\tiny{
+			It suffices to show that $g(t)$ is monotonically increasing on $[0,1]$, i.e., its derivative is non-negative: 
+			\begin{align*}
+			\frac{\partial g(t)}{\partial t} &= -tr\left( \frac{\partial}{\partial t}\left(\sum_{(s,t) \in \mathcal{S}} h_{s,t}h_{s,t}^T + t 
+			\cdot h_ih_i^T\right)^{-1} \right)+ \cdots \\
+			&= tr \left(\left(\sum_{(s,t) \in \mathcal{S}} h_{s,t}h_{s,t}^T + t 
+			\cdot h_ih_i^T\right)^{-1}\frac{\partial}{\partial t}\left(\sum_{(s,t) \in \mathcal{S}} h_{s,t}h_{s,t}^T + t 
+			\cdot h_ih_i^T\right)\left(\sum_{(s,t) \in \mathcal{S}} h_{s,t}h_{s,t}^T + t 
+			\cdot h_ih_i^T\right)^{-1}\right)+ \cdots \\
+			&= tr \left(\left(\sum_{(s,t) \in \mathcal{S}} h_{s,t}h_{s,t}^T + t 
+			\cdot h_ih_i^T\right)^{-1}  h_ih_i^T\left(\sum_{(s,t) \in \mathcal{S}} h_{s,t}h_{s,t}^T + t 
+			\cdot h_ih_i^T\right)^{-1}\right)  + \cdots \\
+			&= tr \left(\left(\sum_{(s,t) \in \mathcal{S}} h_{s,t}h_{s,t}^T + t 
+			\cdot h_ih_i^T\right)^{-2}  h_ih_i^T\right) - tr \left(\left(\sum_{(s,t) \in \mathcal{T}} h_{s,t}h_{s,t}^T + t 
+			\cdot h_ih_i^T\right)^{-2}  h_ih_i^T\right)\\
+			&= tr \left(\left[\left(\sum_{(s,t) \in \mathcal{S}} h_{s,t}h_{s,t}^T + t 
+			\cdot h_ih_i^T\right)^{-2} - \left(\sum_{(s,t) \in \mathcal{T}} h_{s,t}h_{s,t}^T + t 
+			\cdot h_ih_i^T\right)^{-2}\right]  h_ih_i^T\right) \\
+			& = tr \left(\left[H_1^{-2} - \left(H_1+H_2\right)^{-2}\right]  h_ih_i^T\right)\geq 0 
+			\end{align*}
+			proving that $H(\mathcal{S})$ is submodular.
+		}
+	\end{frame}
+
+	\begin{frame}{Submodular Cut}
+				
+		Given a 0-1 mixed integer set:
+
+		$$
+		F := \{\omega \in \mathbb{R}, x \in \{0, 1\}^n : \omega \leq f(ax)\}, \quad h(\mathcal{X}) = f\left(\sum_{i \in \mathcal{X}}a_i\right), \mathcal{X}\subseteq \mathcal{N}
+		$$
+
+		If $h(\mathcal{S})$ is \red{submodular} function, by property of submodular function:
+		$$
+		h(\mathcal{T}) \leq h(S) - \sum_{i \in S \setminus T} \rho_i(\mathcal{N} \setminus i) + \sum_{i \in T \setminus S} \rho_i(S), \quad \forall S, T \subset \mathcal{N}
+		$$
+		where $\rho_i(S) = h(S \cup i) - h(S)$.   $\forall ~{x}, \mathcal{T} = \{i: {x}_i = 1\}$,  $\forall ~\mathcal{S}$, we can derive: 
+		\tiny{
+		\begin{align}
+		\sum_{i \in \mathcal{S}} \rho_i(\mathcal{N} \setminus i)(1-x_i) &= \sum_{i \in \mathcal{S}\setminus \mathcal{T}} \rho_i(\mathcal{N} \setminus \mathcal{T})(1-x_i) + \sum_{i \in \mathcal{S} \cap \mathcal{T}} \rho_i(\mathcal{N} \setminus i)(1-x_i) = \sum_{i \in \mathcal{S}\setminus \mathcal{T}} \rho_i(\mathcal{N} \setminus i)\\
+		\sum_{i \notin \mathcal{S}} \rho_i(S)x_i &= \sum_{i \in \mathcal{T} \setminus \mathcal{S}} \rho_i(S)x_i + \sum_{i \in \mathcal{N} \setminus (\mathcal{S}\cup \mathcal{T})} \rho_i(S)x_i = \sum_{i \in \mathcal{T} \setminus \mathcal{S}} \rho_i(S)
+		\end{align}}
+	\end{frame}
+		
+	\begin{frame}{Submodular Cut}
+		Substituting the above two formulas yields:
+		$$
+		h(\mathcal{T}) \leq h(\mathcal{S}) - \sum_{i \in \mathcal{S}} \rho_i(\mathcal{N} \setminus i)(1-x_i) + \sum_{i \notin \mathcal{S}} \rho_i(S)x_i
+		$$
+		Thus, the \red{valid inequalities} of the set $F$ are obtained:
+		$$
+		\omega \leq f(ax) = h(\mathcal{T}) \leq h(\mathcal{S}) - \sum_{i \in S} \rho_i(\mathcal{N} \setminus i)(1 - x_i) + \sum_{i \in \mathcal{N} \setminus S} \rho_i(S)x_i 
+		$$
+
+		Then:
+		\begin{align*}
+			\omega \leq &f\left(\sum_{i \in \mathcal{S}}a_i\right) - \sum_{i \in \mathcal{S}}\left[ f\left(\sum_{i \in \mathcal{N}}a_i\right) - f\left(\sum_{i \in \mathcal{N}}a_i - a_i\right) \right](1-x_i) +\\
+			& \sum_{i \in \mathcal{N}\setminus\mathcal{S}}\left[ f\left(\sum_{i \in \mathcal{S}}a_i + a_i\right) - f\left(\sum_{i \in \mathcal{S}}a_i\right) \right]x_i
+		\end{align*}
+		% For the given $\mathcal{S}$, the above equation is a linear inequality and is valid for all points in the set. But how to select $\mathcal{S}$?
+		% \begin{itemize}
+		% 	\item The empty set, the universal set
+		% 	\item Dynamic subsets: Select $\bar{x}_i$ as 1, (or select all as 0?)
+		% \end{itemize}
+
+	\end{frame}
+
+	\begin{frame}{Submodular Cut}
+		Let
+			$$
+			Q = \left\{ x \in \{0, 1\}^N, w \in \mathbb{R} : w \leq f(a^Tx + d) \right\},
+			$$
+
+		If $f(a^Tx + d)$ is submodular over $\{0, 1\}^n$, it has been shown in [1] that these inequalities:
+			\begin{align}
+			w &\leq f(a(S)) - \sum_{i \in S} \rho_i(N \setminus i)(1 - x_i) + \sum_{i \in N \setminus S} \rho_i(S)x_i, \quad \forall S \subseteq N \tag{4.1} \\
+			w &\leq f(a(S)) - \sum_{i \in S} \rho_i(S \setminus i)(1 - x_i) + \sum_{i \in N \setminus S} \rho_i(\emptyset)x_i, \quad \forall S \subseteq N \tag{4.2}
+			\end{align}
+		can be used to define a \red{mixed-integer linear formulation of $Q$}. That is
+			$$
+			Q = \left\{ x \in \{0, 1\}^N, w \in \mathbb{R} : (4.1) \text{ or } (4.2) \right\}.
+			$$
+
+		\tiny{[1] Nemhauser, G.L., Wolsey, L.A.: Integer and combinatorial optimization, vol. 18. Wiley, New York(1988)}
+
+	\end{frame}
+	
+\begin{frame}{Submodular Cut in Satellite Observation}
+
+	In Satellite Observation,
+	$$F:= \left\{\delta_j \in \mathbb{R}^{-}, z_j \in \{0,1\}^{|S|\times |T|}: \delta_j \leq -\text{tr}\left( \left[\sum_{s,t}z^j_{s,t}h_{s,t}^j\left(h_{s,t}^j\right)^T\right]^{-1} \right)\right\}$$ 
+	The SC is:	
+	\tiny
+	\begin{align*}
+		\delta_j \leq &
+		- \text{tr}\left( \left[\sum_{(s,t)\in \mathcal{S}}h_{s,t}^j\left(h_{s,t}^j\right)^T\right]^{-1} \right) \\
+		&- \sum_{i \in \mathcal{S}}\left\{-\text{tr}\left( \left[\sum_{(s,t)\in \mathcal{N} }h_{s,t}^j\left(h_{s,t}^j\right)^T\right]^{-1}\right) + tr\left(\left[\sum_{(s,t)\in \mathcal{N} }h_{s,t}^j\left(h_{s,t}^j\right)^T - h_{i}^j\left(h_{i}^j\right)^T\right]^{-1} \right) 
+		\right\}(1 - x_i)\\
+		& + \sum_{i \in \mathcal{N} \setminus \mathcal{S}} \left\{-\text{tr}\left( \left[\sum_{(s,t)\in \mathcal{S} }h_{s,t}^j\left(h_{s,t}^j\right)^T + h_{i}^j\left(h_{i}^j\right)^T\right]^{-1} \right) + \text{tr}\left(\left[\sum_{(s,t)\in \mathcal{S} }h_{s,t}^j\left(h_{s,t}^j\right)^T \right]^{-1}\right)
+		\right\}x_i
+		\end{align*}
+\end{frame}
+
+	%------------------------------------------------
+	\section{Single Station and Multi-Target Case}
+	\begin{frame}{Simplified Problem Formulation}
+		For a single station, the indices $s$ are dropped:
+		\begin{align*}
+			\min~&\sum_{j\in J}\tr\left(\left(\sum_{t\in T} z^j_{t}h^j_{t}(h^j_{t})^T\right)^{-1}\right)  \\
+			\text{s.t.}~& \sum_{t\in T} z^j_{t} \geq \alpha_j, \quad\forall j \in J \\
+			& \sum_{j\in J}\sum_{t\in T} z^j_{t} \leq \alpha  \\
+			& \mathbf{z} \in \{0, 1\}^{|T|\times |J|}
+		\end{align*}
+		% This structure, where the objective is a sum of functions of disjoint sets of variables, is suitable for decomposition methods like Column Generation.
+	\end{frame}
+	
+	%------------------------------------------------
+	\begin{frame}{Column Generation}
+		We formulate a master problem over a set of feasible observation schedules for each target.
+		
+		\begin{columns}[T]
+			\begin{column}{0.5\textwidth}
+				\textbf{Parameters:}
+				\begin{itemize}
+					\item $\mathcal{W}^j$: Set of all feasible observation schemes for target $j$.
+					\item $C_{w}^j$: Cost (trace of covariance) of scheme $w$ for target $j$.
+					\item $U_w^j$: Total observations in scheme $w$.
+				\end{itemize}
+				
+				\textbf{Variables:}
+				\begin{itemize}
+					\item $\theta_{w}^j \in \{0,1\}$: 1 if scheme $w$ is used for target $j$.
+				\end{itemize}
+			\end{column}
+			
+			\begin{column}{0.5\textwidth}
+				\textbf{Problem Reformulation:}
+				\begin{align*}
+					\min~& \sum_{j\in J} \sum_{w \in \mathcal{W}^j} C_{w}^j \theta_{w}^j \\
+					\text{s.t.}~&  \sum_{w \in \mathcal{W}^j} \theta_{w}^j = 1, \quad \forall j \in J \\
+					& \sum_{j \in J}\sum_{w \in \mathcal{W}^j} U^j_w \theta_w^j \leq \alpha \\
+					& \theta_{w}^j \in \{0,1\}
+				\end{align*}
+				The solution obtained via column generation for the \red{LP relaxation} may be fractional.
+			\end{column}
+		\end{columns}
+	\end{frame}
+	
+	%------------------------------------------------
+	\begin{frame}{Column Generation}
+\small
+		\begin{columns}[T]
+			\begin{column}{0.48\textwidth}
+				Primal				
+				\begin{align*}
+				\min_{\theta_{w}^j \geq 0}~& \sum_{j\in J} \sum_{w \in \mathcal{W}^j} C_{w}^j \theta_{w}^j \\
+				\text{s.t.}~&\sum_{w \in \mathcal{W}^j} \theta_{w}^j = 1, \quad ~~\quad \forall j \in J~\red{(\delta)}\\
+				& \sum_{j\in J} \sum_{w \in \mathcal{W}^j} -U^j_w \theta_w^i \geq -\alpha \quad~ \red{(\gamma)}
+				\end{align*}	
+				
+			\end{column}
+			
+			\begin{column}{0.48\textwidth}
+				Dual:
+				\begin{align*}
+					\max_{ \delta, \gamma \geq 0}~& \sum_{j\in J} \delta_j - \alpha\gamma \\
+					\text{s.t.}~&  \delta_j - U_w^j \gamma \leq C_w^j, \quad \forall j \in J, w \in \mathcal{W}^j
+					\end{align*}
+
+			\end{column}
+		\end{columns}
+		\vspace{0.02cm}
+		Given a solution to the dual problem, solve \red{pricing subproblems} of each target:
+\vspace{-0.07cm}
+				\begin{align*}
+					\max_{w \in \widetilde{\mathcal{W}}^j}~&  \delta_j^* - U_w^j \gamma^* - C_w^j\\
+					\Updownarrow \quad	\max_{z^j_{t} \in \{0,1\}^{|T|}}~& \delta^*_j - \gamma^* \sum_{t\in T}z^j_{t}  - \text{tr}\left(\left(\sum_{t\in T} z_{t}^jh_{t}^j(h_{t}^j)^T\right)^{-1}\right) :\sum_{t\in T} z_{t}^j \geq \alpha_j\\
+					\Updownarrow  \quad \min_{z^j_{t} \in \{0,1\}^{|T|}}~& \text{tr}\left(\left(\sum_{t\in T} z_{t}^jh_{t}^j(h_{t}^j)^T\right)^{-1}\right)  + \gamma^*\sum_{t\in T}z^j_{t} - \delta^*_j:\sum_{t\in T} z_{t}^j \geq \alpha_j 
+				\end{align*}
+
+	\end{frame}
+	
+	%------------------------------------------------
+	\begin{frame}{KKT Conditions for the Subproblem}
+		The Lagrangian function for the continuous relaxation ($0 \le z_t \le 1$) of the subproblem is:
+		\[
+		\mathcal{L}(z, \lambda, \alpha, \beta) = f_j(z) - \gamma^* \sum_t z_t - \lambda\left(\sum_t z_t - \alpha_j\right) - (\beta^1)^T z + (\beta^2)^T(z - \mathbf{1})
+		\]
+		where $f_j(z) = \tr\left(\left(\sum_{t \in T} z_{t}^jh_{t}^j(h_{t}^j)^T\right)^{-1}\right)$.
+
+		\vspace{0.3cm}
+
+
+		\begin{columns}[T]
+			\begin{column}{0.5\textwidth}
+				\textbf{Primal Feasibility:}
+				\begin{itemize}
+					\item $\sum_t z_t \geq \alpha_j$ 
+					\item $0 \leq z_t \leq 1, \forall t$
+				\end{itemize} 
+			 
+				\textbf{Dual Feasibility:}
+				\begin{itemize}
+					\item $\lambda \geq 0$ 
+					\item $\beta^1 _{t} \geq 0, \beta^2_{t} \geq 0, \forall t$ 
+				\end{itemize}
+			\end{column}
+			
+			\begin{column}{0.48\textwidth}
+				\textbf{Complementary Slackness:}
+				\begin{itemize}
+					\item $\lambda(\sum_t z_t - \eta_j) = 0$ 
+					\item $\beta^1 _{t} z_t = 0, \forall t$
+					\item $\beta^2_{t}(z_t - 1) = 0, \forall t$
+				\end{itemize}
+			 
+			 	\textbf{First-order Condition}: 
+				\begin{itemize}
+					\item $\frac{\partial f_j}{\partial z_t} + \gamma^* - \lambda - \beta^1 _{t} + \beta^2_t = 0, \forall t$ 
+				\end{itemize}  
+			 
+			\end{column}
+		\end{columns}
+		
+	\end{frame}
+
+	\begin{frame}{KKT Conditions for the Subproblem}
+		\begin{itemize}
+			\item $\lambda = 0$
+			\begin{align*}
+				\min_{z_t^j} & \operatorname{tr} \left( \left( \sum_{t \in T} z_t^j h_t^j (h_t^j)^T \right)^{-1} \right) + \gamma^* \sum_{t \in T} z_t^j - \delta_j^* \\
+				\text{s.t. } & \textbf{0}\leq \textbf{z} \leq \textbf{1}
+			\end{align*}
+			\item $\lambda > 0$
+			\begin{align*}
+				\min_{z_t^j} & \operatorname{tr} \left( \left( \sum_{t \in T} z_t^j h_t^j (h_t^j)^T \right)^{-1} \right) - \gamma^* \alpha_j - \delta_j^* \\
+				\text{s.t. } & \textbf{e}^T \textbf{z} = \alpha_j\\
+				& \textbf{0}\leq \textbf{z} \leq \textbf{1}				
+		\end{align*}
+		\end{itemize}
+	\end{frame}
+	
+	%------------------------------------------------
+	\begin{frame}
+		\begin{center}
+			\Huge Thank You
+			
+			% \vspace{1cm}
+			% \Large Questions?
+			
+			% \vspace{2cm}
+			% \normalsize
+			% Collaborated work with Liang Chen \\
+			% \texttt{liyufei\_23@bupt.edu.cn} \\
+			% Beijing University of Posts and Telecommunications
+		\end{center}
+	\end{frame}
+	
+\end{document}
